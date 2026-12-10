@@ -8,23 +8,25 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // 1. Convert tables to utf8mb4 so Bengali characters never become '???'
-        if (Schema::hasTable('divisions')) {
-            try {
-                DB::statement('ALTER TABLE `divisions` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-            } catch (\Throwable $e) {}
-        }
+        // 1. Convert tables to utf8mb4 so Bengali characters never become '???' (MySQL/MariaDB only; PostgreSQL uses UTF8)
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            if (Schema::hasTable('divisions')) {
+                try {
+                    DB::statement('ALTER TABLE `divisions` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+                } catch (\Throwable $e) {}
+            }
 
-        if (Schema::hasTable('districts')) {
-            try {
-                DB::statement('ALTER TABLE `districts` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-            } catch (\Throwable $e) {}
-        }
+            if (Schema::hasTable('districts')) {
+                try {
+                    DB::statement('ALTER TABLE `districts` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+                } catch (\Throwable $e) {}
+            }
 
-        if (Schema::hasTable('upazilas')) {
-            try {
-                DB::statement('ALTER TABLE `upazilas` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-            } catch (\Throwable $e) {}
+            if (Schema::hasTable('upazilas')) {
+                try {
+                    DB::statement('ALTER TABLE `upazilas` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+                } catch (\Throwable $e) {}
+            }
         }
 
         // 2. Set default location cascade toggles to 0 (OFF) in general_settings
