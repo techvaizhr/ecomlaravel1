@@ -24,12 +24,7 @@ return new class extends Migration
         }
 
         try {
-            $existingIndexes = collect(DB::select("SHOW INDEX FROM `{$table}`"))
-                ->pluck('Key_name')
-                ->unique()
-                ->toArray();
-
-            if (!in_array($indexName, $existingIndexes, true)) {
+            if (!Schema::hasIndex($table, $indexName)) {
                 Schema::table($table, function (Blueprint $tableBlueprint) use ($columns, $indexName) {
                     $tableBlueprint->index($columns, $indexName);
                 });
@@ -49,12 +44,7 @@ return new class extends Migration
         }
 
         try {
-            $existingIndexes = collect(DB::select("SHOW INDEX FROM `{$table}`"))
-                ->pluck('Key_name')
-                ->unique()
-                ->toArray();
-
-            if (in_array($indexName, $existingIndexes, true)) {
+            if (Schema::hasIndex($table, $indexName)) {
                 Schema::table($table, function (Blueprint $tableBlueprint) use ($indexName) {
                     $tableBlueprint->dropIndex($indexName);
                 });
