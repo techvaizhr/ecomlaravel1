@@ -15,11 +15,11 @@ return new class extends Migration
             }
         });
 
-        if (Schema::hasColumn('general_settings', 'news_ticker_enabled')) {
+        if (Schema::hasColumn('general_settings', 'news_ticker_enabled') && Schema::hasColumn('general_settings', 'top_headline')) {
             DB::table('general_settings')
                 ->whereNotNull('top_headline')
                 ->where('top_headline', '!=', '')
-                ->update(['news_ticker_enabled' => 1]);
+                ->update(['news_ticker_enabled' => true]);
         }
     }
 
