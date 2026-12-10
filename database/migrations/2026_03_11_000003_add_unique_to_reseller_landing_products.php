@@ -8,9 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('reseller_landing_products', function (Blueprint $table) {
-            $table->unique(['reseller_landing_page_id', 'product_id'], 'rlp_product_unique');
-        });
+        if (!Schema::hasIndex('reseller_landing_products', 'rlp_product_unique')) {
+            Schema::table('reseller_landing_products', function (Blueprint $table) {
+                $table->unique(['reseller_landing_page_id', 'product_id'], 'rlp_product_unique');
+            });
+        }
     }
 
     public function down(): void
