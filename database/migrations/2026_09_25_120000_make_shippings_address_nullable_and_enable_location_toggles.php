@@ -14,10 +14,12 @@ return new class extends Migration
     {
         // 1. Make address column nullable on shippings table
         if (Schema::hasTable('shippings') && Schema::hasColumn('shippings', 'address')) {
-            try {
+            if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
                 DB::statement("ALTER TABLE `shippings` MODIFY COLUMN `address` VARCHAR(256) NULL DEFAULT NULL;");
-            } catch (\Throwable $e) {
-                // Ignore if already nullable or driver differences
+            } else {
+                Schema::table('shippings', function (Blueprint $table) {
+                    $table->string('address', 256)->nullable()->change();
+                });
             }
         }
 
