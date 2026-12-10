@@ -10,24 +10,48 @@ return new class extends Migration
     {
         Schema::table('orders', function (Blueprint $table) {
             // Fraud
-            $table->integer('fraud_success')->default(0)->after('order_status');
-            $table->integer('fraud_cancel')->default(0)->after('fraud_success');
-            $table->decimal('fraud_rate', 5, 2)->default(0)->after('fraud_cancel');
+            if (!Schema::hasColumn('orders', 'fraud_success')) {
+                $table->integer('fraud_success')->default(0)->after('order_status');
+            }
+            if (!Schema::hasColumn('orders', 'fraud_cancel')) {
+                $table->integer('fraud_cancel')->default(0)->after('fraud_success');
+            }
+            if (!Schema::hasColumn('orders', 'fraud_rate')) {
+                $table->decimal('fraud_rate', 5, 2)->default(0)->after('fraud_cancel');
+            }
 
             // Pathao
-            $table->integer('pathao_success')->default(0)->after('fraud_rate');
-            $table->integer('pathao_cancel')->default(0)->after('pathao_success');
-            $table->decimal('pathao_rate', 5, 2)->default(0)->after('pathao_cancel');
+            if (!Schema::hasColumn('orders', 'pathao_success')) {
+                $table->integer('pathao_success')->default(0)->after('fraud_rate');
+            }
+            if (!Schema::hasColumn('orders', 'pathao_cancel')) {
+                $table->integer('pathao_cancel')->default(0)->after('pathao_success');
+            }
+            if (!Schema::hasColumn('orders', 'pathao_rate')) {
+                $table->decimal('pathao_rate', 5, 2)->default(0)->after('pathao_cancel');
+            }
 
             // RedX
-            $table->integer('redx_success')->default(0)->after('pathao_rate');
-            $table->integer('redx_cancel')->default(0)->after('redx_success');
-            $table->decimal('redx_rate', 5, 2)->default(0)->after('redx_cancel');
+            if (!Schema::hasColumn('orders', 'redx_success')) {
+                $table->integer('redx_success')->default(0)->after('pathao_rate');
+            }
+            if (!Schema::hasColumn('orders', 'redx_cancel')) {
+                $table->integer('redx_cancel')->default(0)->after('redx_success');
+            }
+            if (!Schema::hasColumn('orders', 'redx_rate')) {
+                $table->decimal('redx_rate', 5, 2)->default(0)->after('redx_cancel');
+            }
 
             // Steadfast
-            $table->integer('steadfast_success')->default(0)->after('redx_rate');
-            $table->integer('steadfast_cancel')->default(0)->after('steadfast_success');
-            $table->decimal('steadfast_rate', 5, 2)->default(0)->after('steadfast_cancel');
+            if (!Schema::hasColumn('orders', 'steadfast_success')) {
+                $table->integer('steadfast_success')->default(0)->after('redx_rate');
+            }
+            if (!Schema::hasColumn('orders', 'steadfast_cancel')) {
+                $table->integer('steadfast_cancel')->default(0)->after('steadfast_success');
+            }
+            if (!Schema::hasColumn('orders', 'steadfast_rate')) {
+                $table->decimal('steadfast_rate', 5, 2)->default(0)->after('steadfast_cancel');
+            }
         });
     }
 
