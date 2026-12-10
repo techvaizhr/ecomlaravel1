@@ -104,7 +104,9 @@ class AppServiceProvider extends ServiceProvider
             view()->share('demoMode', filter_var(env('DEMO_MODE', false), FILTER_VALIDATE_BOOLEAN));
 
             $seo = Cache::remember('seo_settings', 1800, function () {
-                return DB::table('seo_settings')->first();
+                return \Illuminate\Support\Facades\Schema::hasTable('seo_settings')
+                    ? DB::table('seo_settings')->first()
+                    : null;
             });
             view()->share('seo', $seo);
 
