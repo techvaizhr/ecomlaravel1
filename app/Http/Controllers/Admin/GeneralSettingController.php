@@ -105,8 +105,8 @@ class GeneralSettingController extends Controller
         // new white logo (<= 100 KB WebP)
         if ($request->hasFile('white_logo')) {
             $input['white_logo'] = ImageOptimizer::storeLogo($request->file('white_logo'), 'public/uploads/settings/');
-            if ($update_data->white_logo && file_exists(public_path($update_data->white_logo))) {
-                @unlink(public_path($update_data->white_logo));
+            if ($update_data->white_logo && file_exists(base_path($update_data->white_logo))) {
+                @unlink(base_path($update_data->white_logo));
             }
         } else {
             $input['white_logo'] = $update_data->white_logo;
@@ -115,8 +115,8 @@ class GeneralSettingController extends Controller
         // new dark logo (<= 100 KB WebP)
         if ($request->hasFile('dark_logo')) {
             $input['dark_logo'] = ImageOptimizer::storeLogo($request->file('dark_logo'), 'public/uploads/settings/');
-            if ($update_data->dark_logo && file_exists(public_path($update_data->dark_logo))) {
-                @unlink(public_path($update_data->dark_logo));
+            if ($update_data->dark_logo && file_exists(base_path($update_data->dark_logo))) {
+                @unlink(base_path($update_data->dark_logo));
             }
         } else {
             $input['dark_logo'] = $update_data->dark_logo;
@@ -125,8 +125,8 @@ class GeneralSettingController extends Controller
         // new OG banner (<= 300 KB WebP)
         if ($request->hasFile('og_baner')) {
             $input['og_baner'] = ImageOptimizer::storeBanner($request->file('og_baner'), 'public/uploads/settings/');
-            if ($update_data->og_baner && file_exists(public_path($update_data->og_baner))) {
-                @unlink(public_path($update_data->og_baner));
+            if ($update_data->og_baner && file_exists(base_path($update_data->og_baner))) {
+                @unlink(base_path($update_data->og_baner));
             }
         } else {
             $input['og_baner'] = $update_data->og_baner;
@@ -135,8 +135,8 @@ class GeneralSettingController extends Controller
         // new favicon image (<= 50 KB WebP)
         if ($request->hasFile('favicon')) {
             $input['favicon'] = ImageOptimizer::store($request->file('favicon'), 'public/uploads/settings/', null, 50, 128, 128);
-            if ($update_data->favicon && file_exists(public_path($update_data->favicon))) {
-                @unlink(public_path($update_data->favicon));
+            if ($update_data->favicon && file_exists(base_path($update_data->favicon))) {
+                @unlink(base_path($update_data->favicon));
             }
         } else {
             $input['favicon'] = $update_data->favicon;

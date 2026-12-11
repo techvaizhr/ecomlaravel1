@@ -11,9 +11,9 @@ return new class extends Migration
         if (Schema::hasTable('general_settings') && DB::table('general_settings')->count() === 0) {
             DB::table('general_settings')->insert([
                 'name' => config('app.name', 'My Store'),
-                'white_logo' => 'public/uploads/settings/logo.png',
-                'dark_logo' => 'public/uploads/settings/logo.png',
-                'favicon' => 'public/uploads/settings/favicon.png',
+                'white_logo' => 'public/uploads/settings/1783267577-1782710640-logo.webp',
+                'dark_logo' => 'public/uploads/settings/1783267578-1782710640-logo.webp',
+                'favicon' => 'public/uploads/settings/1783267579-1782710642-fav.webp',
                 'copyright' => 'Copyright © ' . date('Y') . ' All rights reserved.',
                 'status' => 1,
                 'created_at' => now(),
