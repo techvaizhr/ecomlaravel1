@@ -2,6 +2,7 @@
 
 namespace Spatie\Permission;
 
+use DateInterval;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Access\Gate;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Spatie\Permission\Contracts\Permission;
 use Spatie\Permission\Contracts\PermissionsTeamResolver;
 use Spatie\Permission\Contracts\Role;
+use Spatie\Permission\Models\Permission as PermissionModel;
 
 class PermissionRegistrar
 {
@@ -23,15 +25,15 @@ class PermissionRegistrar
 
     protected string $roleClass;
 
-    /** @var Collection|array|null */
-    protected $permissions;
+    protected ?string $teamClass = null;
+
+    protected Collection|array|null $permissions = null;
 
     public string $pivotRole;
 
     public string $pivotPermission;
 
-    /** @var \DateInterval|int */
-    public $cacheExpirationTime;
+    public DateInterval|int $cacheExpirationTime;
 
     public bool $teams;
 
@@ -49,15 +51,19 @@ class PermissionRegistrar
 
     private array $wildcardPermissionsIndex = [];
 
+    /** @var array<string, array<string, array<int|string, int>>> */
+    private array $permissionsLookupIndex = [];
+
+    /** @var array<int, array{Model, array<string, mixed>}> */
+    private array $returnedPermissions = [];
+
     private bool $isLoadingPermissions = false;
 
-    /**
-     * PermissionRegistrar constructor.
-     */
     public function __construct(CacheManager $cacheManager)
     {
         $this->permissionClass = config('permission.models.permission');
         $this->roleClass = config('permission.models.role');
+        $this->teamClass = config('permission.models.team');
         $this->teamResolver = new (config('permission.team_resolver', DefaultTeamResolver::class));
 
         $this->cacheManager = $cacheManager;
@@ -66,7 +72,7 @@ class PermissionRegistrar
 
     public function initializeCache(): void
     {
-        $this->cacheExpirationTime = config('permission.cache.expiration_time') ?: \DateInterval::createFromDateString('24 hours');
+        $this->cacheExpirationTime = config('permission.cache.expiration_time') ?: DateInterval::createFromDateString('24 hours');
 
         $this->teams = config('permission.teams', false);
         $this->teamsKey = config('permission.column_names.team_foreign_key', 'team_id');
@@ -76,7 +82,19 @@ class PermissionRegistrar
         $this->pivotRole = config('permission.column_names.role_pivot_key') ?: 'role_id';
         $this->pivotPermission = config('permission.column_names.permission_pivot_key') ?: 'permission_id';
 
+        // Re-resolve the cache manager from the container on every call, rather than
+        // trusting the instance captured in the constructor. Long-lived registrars
+        // (Octane, or apps that rebind the 'cache' singleton on tenant switch, e.g.
+        // spatie/laravel-multitenancy's PrefixCacheTask) would otherwise keep asking
+        // a stale CacheManager for a store and get one memoised under the previous
+        // cache prefix.
+        $this->cacheManager = app('cache');
         $this->cache = $this->getCacheStoreFromConfig();
+
+        // Discard any in-memory permissions/roles loaded under the previous cache config,
+        // so a subsequent call rebuilds them from the new cache/tenant.
+        $this->clearPermissionsCollection();
+        $this->cachedRoles = [];
     }
 
     protected function getCacheStoreFromConfig(): Repository
@@ -91,27 +109,19 @@ class PermissionRegistrar
         }
 
         // if an undefined cache store is specified, fallback to 'array' which is Laravel's closest equiv to 'none'
-        if (! \array_key_exists($cacheDriver, config('cache.stores'))) {
+        if (! array_key_exists($cacheDriver, config('cache.stores'))) {
             $cacheDriver = 'array';
         }
 
         return $this->cacheManager->store($cacheDriver);
     }
 
-    /**
-     * Set the team id for teams/groups support, this id is used when querying permissions/roles
-     *
-     * @param  int|string|\Illuminate\Database\Eloquent\Model|null  $id
-     */
-    public function setPermissionsTeamId($id): void
+    public function setPermissionsTeamId(int|string|Model|null $id): void
     {
         $this->teamResolver->setPermissionsTeamId($id);
     }
 
-    /**
-     * @return int|string|null
-     */
-    public function getPermissionsTeamId()
+    public function getPermissionsTeamId(): int|string|null
     {
         return $this->teamResolver->getPermissionsTeamId();
     }
@@ -137,9 +147,11 @@ class PermissionRegistrar
     /**
      * Flush the cache.
      */
-    public function forgetCachedPermissions()
+    public function forgetCachedPermissions(): bool
     {
         $this->permissions = null;
+        $this->permissionsLookupIndex = [];
+        $this->returnedPermissions = [];
         $this->forgetWildcardPermissionIndex();
 
         return $this->cache->forget($this->cacheKey);
@@ -148,7 +160,7 @@ class PermissionRegistrar
     public function forgetWildcardPermissionIndex(?Model $record = null): void
     {
         if ($record) {
-            unset($this->wildcardPermissionsIndex[get_class($record)][$record->getKey()]);
+            unset($this->wildcardPermissionsIndex[$record::class][$record->getKey()]);
 
             return;
         }
@@ -158,11 +170,11 @@ class PermissionRegistrar
 
     public function getWildcardPermissionIndex(Model $record): array
     {
-        if (isset($this->wildcardPermissionsIndex[get_class($record)][$record->getKey()])) {
-            return $this->wildcardPermissionsIndex[get_class($record)][$record->getKey()];
+        if (isset($this->wildcardPermissionsIndex[$record::class][$record->getKey()])) {
+            return $this->wildcardPermissionsIndex[$record::class][$record->getKey()];
         }
 
-        return $this->wildcardPermissionsIndex[get_class($record)][$record->getKey()] = app($record->getWildcardClass(), ['record' => $record])->getIndex();
+        return $this->wildcardPermissionsIndex[$record::class][$record->getKey()] = app($record->getWildcardClass(), ['record' => $record])->getIndex();
     }
 
     /**
@@ -173,18 +185,10 @@ class PermissionRegistrar
     public function clearPermissionsCollection(): void
     {
         $this->permissions = null;
+        $this->permissionsLookupIndex = [];
+        $this->returnedPermissions = [];
         $this->wildcardPermissionsIndex = [];
         $this->isLoadingPermissions = false;
-    }
-
-    /**
-     * @deprecated
-     *
-     * @alias of clearPermissionsCollection()
-     */
-    public function clearClassPermissions()
-    {
-        $this->clearPermissionsCollection();
     }
 
     /**
@@ -228,6 +232,8 @@ class PermissionRegistrar
 
             $this->permissions = $this->getHydratedPermissionCollection();
 
+            $this->indexPermissionsForLookup();
+
             $this->cachedRoles = $this->alias = $this->except = [];
         } finally {
             // Always release the loading flag, even if an exception occurs
@@ -242,23 +248,125 @@ class PermissionRegistrar
     {
         $this->loadPermissions();
 
+        if ($onlyOne && ($indexed = $this->getIndexedPermission($params)) !== false) {
+            if ($indexed) {
+                $this->rememberReturnedPermission($indexed);
+            }
+
+            return new Collection($indexed ? [$indexed] : []);
+        }
+
         $method = $onlyOne ? 'first' : 'filter';
 
         $permissions = $this->permissions->$method(static function ($permission) use ($params) {
-            foreach ($params as $attr => $value) {
-                if ($permission->getAttribute($attr) != $value) {
-                    return false;
-                }
-            }
+            return array_all($params, fn ($value, $attr) => $permission->getAttribute($attr) == $value);
 
-            return true;
         });
 
         if ($onlyOne) {
             $permissions = new Collection($permissions ? [$permissions] : []);
         }
 
+        if ($this->permissionsLookupIndex) {
+            foreach ($permissions as $permission) {
+                $this->rememberReturnedPermission($permission);
+            }
+        }
+
         return $permissions;
+    }
+
+    private function indexPermissionsForLookup(): void
+    {
+        $this->permissionsLookupIndex = [];
+        $this->returnedPermissions = [];
+        $index = ['name' => [], 'id' => []];
+
+        if (! array_is_list($this->permissions->all())) {
+            return;
+        }
+
+        foreach ($this->permissions as $position => $permission) {
+            // Custom accessors and casts may depend on state outside the model.
+            if ($permission::class !== PermissionModel::class || $permission->getCasts() !== ['id' => 'int']) {
+                return;
+            }
+
+            $attributes = $permission->getAttributes();
+
+            if (! is_string($attributes['name'] ?? null) || ! is_string($attributes['guard_name'] ?? null)) {
+                return;
+            }
+
+            if (! isset($attributes['id']) || ! is_int($permission->getKey())) {
+                return;
+            }
+
+            $guardName = $attributes['guard_name'];
+
+            $index['name'][$guardName][$attributes['name']] ??= $position;
+            $index['id'][$guardName][$permission->getKey()] ??= $position;
+        }
+
+        $this->permissionsLookupIndex = $index;
+    }
+
+    /**
+     * Return false when the lookup needs the original loose-comparison filter.
+     */
+    private function getIndexedPermission(array $params): Model|null|false
+    {
+        if (count($params) !== 2 || ! array_key_exists('guard_name', $params)) {
+            return false;
+        }
+
+        $attribute = array_key_first(array_diff_key($params, ['guard_name' => true]));
+
+        if (! isset($this->permissionsLookupIndex[$attribute])) {
+            return false;
+        }
+
+        if (! is_string($params['guard_name']) || is_numeric($params['guard_name'])) {
+            return false;
+        }
+
+        $value = $params[$attribute];
+
+        if ($attribute === 'name' && (! is_string($value) || is_numeric($value))) {
+            return false;
+        }
+
+        if ($attribute === 'id' && ! is_int($value)) {
+            if (! is_string($value) || (string) (int) $value !== $value) {
+                return false;
+            }
+        }
+
+        $position = $this->permissionsLookupIndex[$attribute][$params['guard_name']][$value] ?? null;
+
+        // An early hit needs fewer model reads through the original filter.
+        if ($position !== null && $position < count($this->returnedPermissions)) {
+            return false;
+        }
+
+        // Returned models are shared and mutable, even after syncOriginal().
+        // Checking only the candidate would miss an earlier model renamed to match it.
+        foreach ($this->returnedPermissions as [$permission, $attributes]) {
+            if ($permission->getCasts() !== ['id' => 'int'] || $permission->getAttributes() !== $attributes) {
+                $this->permissionsLookupIndex = $this->returnedPermissions = [];
+
+                return false;
+            }
+        }
+
+        return $position === null ? null : $this->permissions[$position];
+    }
+
+    private function rememberReturnedPermission(Model $permission): void
+    {
+        $this->returnedPermissions[spl_object_id($permission)] ??= [
+            $permission, $permission->getAttributes(),
+        ];
     }
 
     public function getPermissionClass(): string
@@ -266,7 +374,7 @@ class PermissionRegistrar
         return $this->permissionClass;
     }
 
-    public function setPermissionClass($permissionClass)
+    public function setPermissionClass(string $permissionClass): static
     {
         $this->permissionClass = $permissionClass;
         config()->set('permission.models.permission', $permissionClass);
@@ -280,11 +388,24 @@ class PermissionRegistrar
         return $this->roleClass;
     }
 
-    public function setRoleClass($roleClass)
+    public function setRoleClass(string $roleClass): static
     {
         $this->roleClass = $roleClass;
         config()->set('permission.models.role', $roleClass);
         app()->bind(Role::class, $roleClass);
+
+        return $this;
+    }
+
+    public function getTeamClass(): ?string
+    {
+        return $this->teamClass;
+    }
+
+    public function setTeamClass(?string $teamClass): static
+    {
+        $this->teamClass = $teamClass;
+        config()->set('permission.models.team', $teamClass);
 
         return $this;
     }
@@ -307,7 +428,7 @@ class PermissionRegistrar
     /**
      * Changes array keys with alias
      */
-    private function aliasedArray($model): array
+    private function aliasedArray(array|Model $model): array
     {
         return collect(is_array($model) ? $model : $model->getAttributes())->except($this->except)
             ->keyBy(fn ($value, $key) => $this->alias[$key] ?? $key)
@@ -317,7 +438,7 @@ class PermissionRegistrar
     /**
      * Array for cache alias
      */
-    private function aliasModelFields($newKeys = []): void
+    private function aliasModelFields(Model $newKeys): void
     {
         $i = 0;
         $alphas = ! count($this->alias) ? range('a', 'h') : range('j', 'p');
@@ -352,7 +473,7 @@ class PermissionRegistrar
         return ['alias' => array_flip($this->alias)] + compact('permissions', 'roles');
     }
 
-    private function getSerializedRoleRelation($permission): array
+    private function getSerializedRoleRelation(Model $permission): array
     {
         if (! $permission->roles->count()) {
             return [];
@@ -406,7 +527,7 @@ class PermissionRegistrar
         $this->permissions['roles'] = [];
     }
 
-    public static function isUid($value): bool
+    public static function isUid(mixed $value): bool
     {
         if (! is_string($value) || empty(trim($value))) {
             return false;
@@ -419,7 +540,7 @@ class PermissionRegistrar
         }
 
         // check if is ULID
-        $ulid = strlen($value) == 26 && strspn($value, '0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz') == 26 && $value[0] <= '7';
+        $ulid = strlen($value) === 26 && strspn($value, '0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz') === 26 && $value[0] <= '7';
         if ($ulid) {
             return true;
         }

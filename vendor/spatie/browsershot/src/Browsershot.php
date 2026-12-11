@@ -10,11 +10,12 @@ use Spatie\Browsershot\Exceptions\FileUrlNotAllowed;
 use Spatie\Browsershot\Exceptions\HtmlIsNotAllowedToContainFile;
 use Spatie\Browsershot\Exceptions\RemoteConnectionException;
 use Spatie\Browsershot\Exceptions\UnsuccessfulResponse;
+use Spatie\Image\Image;
 use Spatie\TemporaryDirectory\TemporaryDirectory;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
-/** @mixin \Spatie\Image\Image */
+/** @mixin Image */
 class Browsershot
 {
     protected ?string $nodeBinary = null;
@@ -98,7 +99,9 @@ class Browsershot
 
     public function __construct(string $url = '', bool $deviceEmulate = false)
     {
-        $this->url = $url;
+        if ($url !== '') {
+            $this->setUrl($url);
+        }
 
         if (! $deviceEmulate) {
             $this->windowSize(800, 600);
@@ -286,6 +289,11 @@ class Browsershot
         return $this;
     }
 
+    public function evaluateOnNewDocument(string $pageFunction): static
+    {
+        return $this->setOption('evaluateOnNewDocument', $pageFunction);
+    }
+
     public function setUrl(string $url): static
     {
         $url = trim($url);
@@ -298,6 +306,11 @@ class Browsershot
             if (str_starts_with(strtolower($url), $unsupportedProtocol)) {
                 throw FileUrlNotAllowed::make();
             }
+        }
+
+        // Chrome on Windows treats a one-letter scheme such as `c://` as a drive letter.
+        if (preg_match('/^[a-z][:|]/i', $url)) {
+            throw FileUrlNotAllowed::make();
         }
 
         $this->url = $url;
@@ -330,15 +343,17 @@ class Browsershot
     {
         $decodedHtml = html_entity_decode($html, ENT_QUOTES | ENT_HTML5);
 
-        $protocols = array_filter($this->unsafeProtocols, function (string $protocol) {
-            return $protocol !== 'file:';
-        });
-
         foreach ([$html, $decodedHtml] as $content) {
-            foreach ($protocols as $protocol) {
-                if (str_contains(strtolower($content), $protocol)) {
-                    throw HtmlIsNotAllowedToContainFile::make();
-                }
+            if (str_contains(strtolower($content), 'view-source')) {
+                throw HtmlIsNotAllowedToContainFile::make();
+            }
+
+            if (preg_match('#(?<!:)//\s*(localhost[/:\s]|127\.|0\.0\.0\.0[/:\s]|\[::1][/:\s]|::1[/:\s])#i', $content)) {
+                throw HtmlIsNotAllowedToContainFile::make();
+            }
+
+            if (preg_match('#\\\\\\\\\s*(localhost[/\\\\\s]|127\.|0\.0\.0\.0[/\\\\\s]|\[::1][/\\\\\s]|::1[/\\\\\s])#i', $content)) {
+                throw HtmlIsNotAllowedToContainFile::make();
             }
         }
 
@@ -348,6 +363,11 @@ class Browsershot
         $this->hideBrowserHeaderAndFooter();
 
         return $this;
+    }
+
+    public function allowLocalFileAccess(bool $allow = true): static
+    {
+        return $this->setOption('allowLocalFileAccess', $allow);
     }
 
     public function clip(int $x, int $y, int $width, int $height): static
@@ -667,8 +687,6 @@ class Browsershot
 
         $output = $this->callBrowser($command);
 
-        $this->cleanupTemporaryHtmlFile();
-
         if (! file_exists($targetPath)) {
             throw CouldNotTakeBrowsershot::chromeOutputEmpty($targetPath, $output, $command);
         }
@@ -684,8 +702,6 @@ class Browsershot
 
         $html = $this->callBrowser($command);
 
-        $this->cleanupTemporaryHtmlFile();
-
         return $html;
     }
 
@@ -694,8 +710,6 @@ class Browsershot
         $command = $this->createScreenshotCommand();
 
         $encodedImage = $this->callBrowser($command);
-
-        $this->cleanupTemporaryHtmlFile();
 
         return $encodedImage;
     }
@@ -708,21 +722,18 @@ class Browsershot
 
             $encodedImage = $this->callBrowser($command);
 
-            $this->cleanupTemporaryHtmlFile();
-
             return base64_decode($encodedImage);
         }
 
         $temporaryDirectory = (new TemporaryDirectory($this->tempPath))->create();
 
-        $this->save($temporaryDirectory->path('screenshot.png'));
+        try {
+            $this->save($temporaryDirectory->path('screenshot.png'));
 
-        $screenshot = file_get_contents($temporaryDirectory->path('screenshot.png'));
-
-        $temporaryDirectory->delete();
-
-        return $screenshot;
-
+            return file_get_contents($temporaryDirectory->path('screenshot.png'));
+        } finally {
+            $temporaryDirectory->delete();
+        }
     }
 
     public function pdf(): string
@@ -730,8 +741,6 @@ class Browsershot
         $command = $this->createPdfCommand();
 
         $encodedPdf = $this->callBrowser($command);
-
-        $this->cleanupTemporaryHtmlFile();
 
         return base64_decode($encodedPdf);
     }
@@ -741,8 +750,6 @@ class Browsershot
         $command = $this->createPdfCommand($targetPath);
 
         $output = $this->callBrowser($command);
-
-        $this->cleanupTemporaryHtmlFile();
 
         if (! file_exists($targetPath)) {
             throw CouldNotTakeBrowsershot::chromeOutputEmpty($targetPath, $output);
@@ -755,8 +762,6 @@ class Browsershot
 
         $encodedPdf = $this->callBrowser($command);
 
-        $this->cleanupTemporaryHtmlFile();
-
         return $encodedPdf;
     }
 
@@ -765,8 +770,6 @@ class Browsershot
         $command = $this->createEvaluateCommand($pageFunction);
 
         $evaluation = $this->callBrowser($command);
-
-        $this->cleanupTemporaryHtmlFile();
 
         return $evaluation;
     }
@@ -785,8 +788,6 @@ class Browsershot
         $command = $this->createTriggeredRequestsListCommand();
 
         $this->callBrowser($command);
-
-        $this->cleanupTemporaryHtmlFile();
 
         return $this->chromiumResult?->getRequestsList();
     }
@@ -833,8 +834,6 @@ class Browsershot
 
         $this->callBrowser($command);
 
-        $this->cleanupTemporaryHtmlFile();
-
         return $this->chromiumResult?->getConsoleMessages();
     }
 
@@ -853,8 +852,6 @@ class Browsershot
 
         $this->callBrowser($command);
 
-        $this->cleanupTemporaryHtmlFile();
-
         return $this->chromiumResult?->getFailedRequests();
     }
 
@@ -872,8 +869,6 @@ class Browsershot
         $command = $this->createPageErrorsCommand();
 
         $this->callBrowser($command);
-
-        $this->cleanupTemporaryHtmlFile();
 
         return $this->chromiumResult?->getPageErrors();
     }
@@ -1056,6 +1051,10 @@ class Browsershot
 
     protected function createCommand(string $url, string $action, array $options = []): array
     {
+        if ($this->html !== '') {
+            $options['blockLocalFileAccess'] = true;
+        }
+
         $command = compact('url', 'action', 'options');
 
         $command['options']['args'] = $this->getOptionArgs();
@@ -1084,6 +1083,8 @@ class Browsershot
     {
         if ($this->temporaryHtmlDirectory) {
             $this->temporaryHtmlDirectory->delete();
+
+            $this->temporaryHtmlDirectory = null;
         }
     }
 
@@ -1100,35 +1101,37 @@ class Browsershot
     {
         if ($this->temporaryOptionsDirectory) {
             $this->temporaryOptionsDirectory->delete();
+
+            $this->temporaryOptionsDirectory = null;
         }
     }
 
     protected function callBrowser(array $command): string
     {
-        $fullCommand = $this->getFullCommand($command);
-
-        $process = $this->isWindows() ? new Process($fullCommand, null, $this->getWindowsEnv()) : Process::fromShellCommandline($fullCommand);
-
-        $process->setTimeout($this->timeout);
-
         // clear additional output data fetched on last browser request
         $this->chromiumResult = null;
 
-        $process->run();
+        try {
+            $fullCommand = $this->getFullCommand($command);
+
+            $process = $this->isWindows() ? new Process($fullCommand, null, $this->getWindowsEnv()) : Process::fromShellCommandline($fullCommand);
+
+            $process->setTimeout($this->timeout);
+
+            $process->run();
+        } finally {
+            $this->cleanupTemporaryHtmlFile();
+            $this->cleanupTemporaryOptionsFile();
+        }
 
         $rawOutput = rtrim($process->getOutput());
 
         $this->chromiumResult = new ChromiumResult(json_decode($rawOutput, true));
 
         if ($process->isSuccessful()) {
-            $result = $this->chromiumResult?->getResult();
-
-            $this->cleanupTemporaryOptionsFile();
-
-            return $result;
+            return $this->chromiumResult?->getResult();
         }
 
-        $this->cleanupTemporaryOptionsFile();
         $process->clearOutput();
         $exitCode = $process->getExitCode();
         $errorOutput = $process->getErrorOutput();
@@ -1150,12 +1153,19 @@ class Browsershot
 
     protected function getWindowsEnv(): array
     {
-        return [
+        $env = [
             'LOCALAPPDATA' => getenv('LOCALAPPDATA'),
             'Path' => getenv('Path'),
             'SystemRoot' => getenv('SystemRoot'),
             'USERPROFILE' => getenv('USERPROFILE'),
         ];
+
+        if ($this->nodeModulePath) {
+            $env['NODE_PATH'] = $this->nodeModulePath;
+        }
+
+        // Windows environment variable names are case-insensitive, so PATH replaces Path
+        return array_merge(array_diff_ukey($env, $this->nodeEnvVars, 'strcasecmp'), $this->nodeEnvVars);
     }
 
     protected function getFullCommand(array $command): array|string

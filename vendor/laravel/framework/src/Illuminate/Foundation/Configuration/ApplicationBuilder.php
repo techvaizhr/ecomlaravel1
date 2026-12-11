@@ -9,16 +9,16 @@ use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\RegisterProviders;
-use Illuminate\Foundation\Events\DiagnosingHealth;
+use Illuminate\Foundation\Http\HealthCheck;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as AppEventServiceProvider;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as AppRouteServiceProvider;
+use Illuminate\Http\Middleware\PrefersJsonResponses;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Broadcast;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\View;
 use Laravel\Folio\Folio;
+use WeakMap;
 
 class ApplicationBuilder
 {
@@ -145,6 +145,7 @@ class ApplicationBuilder
      * @param  string|null  $commands
      * @param  string|null  $channels
      * @param  string|null  $pages
+     * @param  string|null  $health
      * @param  string  $apiPrefix
      * @param  callable|null  $then
      * @return $this
@@ -194,6 +195,8 @@ class ApplicationBuilder
      * @param  string  $apiPrefix
      * @param  callable|null  $then
      * @return \Closure
+     *
+     * @throws \Throwable
      */
     protected function buildRoutingCallback(array|string|null $web,
         array|string|null $api,
@@ -216,25 +219,7 @@ class ApplicationBuilder
             }
 
             if (is_string($health)) {
-                Route::get($health, function () {
-                    $exception = null;
-
-                    try {
-                        Event::dispatch(new DiagnosingHealth);
-                    } catch (\Throwable $e) {
-                        if (app()->hasDebugModeEnabled()) {
-                            throw $e;
-                        }
-
-                        report($e);
-
-                        $exception = $e->getMessage();
-                    }
-
-                    return response(View::file(__DIR__.'/../resources/health-up.blade.php', [
-                        'exception' => $exception,
-                    ]), status: $exception ? 500 : 200);
-                });
+                Route::get($health, HealthCheck::class);
             }
 
             if (is_string($web) || is_array($web)) {
@@ -303,6 +288,12 @@ class ApplicationBuilder
             }
         });
 
+        $this->app->afterResolving(ConsoleKernel::class, function () use ($callback) {
+            if (! is_null($callback)) {
+                $callback(new Middleware);
+            }
+        });
+
         return $this;
     }
 
@@ -318,11 +309,11 @@ class ApplicationBuilder
             $commands = [$this->app->path('Console/Commands')];
         }
 
-        $this->app->afterResolving(ConsoleKernel::class, function ($kernel) use ($commands) {
+        $this->app->afterResolving(ConsoleKernel::class, function ($kernel, $app) use ($commands) {
             [$commands, $paths] = (new Collection($commands))->partition(fn ($command) => class_exists($command));
             [$routes, $paths] = $paths->partition(fn ($path) => is_file($path));
 
-            $this->app->booted(static function () use ($kernel, $commands, $paths, $routes) {
+            $app->booted(static function () use ($kernel, $commands, $paths, $routes) {
                 $kernel->addCommands($commands->all());
                 $kernel->addCommandPaths($paths->all());
                 $kernel->addCommandRoutePaths($routes->all());
@@ -340,8 +331,8 @@ class ApplicationBuilder
      */
     protected function withCommandRouting(array $paths)
     {
-        $this->app->afterResolving(ConsoleKernel::class, function ($kernel) use ($paths) {
-            $this->app->booted(fn () => $kernel->addCommandRoutePaths($paths));
+        $this->app->afterResolving(ConsoleKernel::class, function ($kernel, $app) use ($paths) {
+            $app->booted(fn () => $kernel->addCommandRoutePaths($paths));
         });
 
         return $this;
@@ -355,7 +346,25 @@ class ApplicationBuilder
      */
     public function withSchedule(callable $callback)
     {
-        Artisan::starting(fn () => $callback($this->app->make(Schedule::class)));
+        $scheduled = new WeakMap;
+
+        $apply = static function (Schedule $schedule) use ($callback, $scheduled) {
+            if (! isset($scheduled[$schedule])) {
+                $scheduled[$schedule] = true;
+
+                $callback($schedule);
+            }
+        };
+
+        Artisan::starting(static function ($artisan) use ($apply) {
+            $app = $artisan->getLaravel();
+
+            if ($app->resolved(Schedule::class)) {
+                $apply($app->make(Schedule::class));
+            } else {
+                $app->afterResolving(Schedule::class, $apply);
+            }
+        });
 
         return $this;
     }
@@ -363,7 +372,7 @@ class ApplicationBuilder
     /**
      * Register and configure the application's exception handler.
      *
-     * @param  callable(\Illuminate\Foundation\Configuration\Exceptions)|null  $using
+     * @param  (callable(\Illuminate\Foundation\Configuration\Exceptions): mixed)|null  $using
      * @return $this
      */
     public function withExceptions(?callable $using = null)
@@ -434,6 +443,25 @@ class ApplicationBuilder
                 }
             }
         });
+    }
+
+    /**
+     * Globally prefer JSON responses when the incoming "Accept" header is broad.
+     *
+     * @param  bool  $prefer
+     * @return $this
+     */
+    public function prefersJsonResponses(bool $prefer = true)
+    {
+        if (! $prefer) {
+            return $this;
+        }
+
+        $this->app->booted(function () {
+            $this->app->make(HttpKernel::class)->prependMiddleware(PrefersJsonResponses::class);
+        });
+
+        return $this;
     }
 
     /**

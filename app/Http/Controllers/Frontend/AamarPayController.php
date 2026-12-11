@@ -26,7 +26,11 @@ class AamarPayController extends Controller
     public function __construct(FacebookCapiService $facebookCapiService)
     {
         $this->facebookCapiService = $facebookCapiService;
-        $aamarpay_gateway = PaymentGateway::where(['status' => 1, 'type' => 'aamarpay'])->first();
+        try {
+            $aamarpay_gateway = PaymentGateway::where(['status' => 1, 'type' => 'aamarpay'])->first();
+        } catch (\Throwable $e) {
+            $aamarpay_gateway = null;
+        }
         
         if($aamarpay_gateway) {
             $this->store_id = $aamarpay_gateway->app_key; // store_id is stored in app_key field

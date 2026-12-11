@@ -28,7 +28,11 @@ class BkashController extends Controller
         $this->facebookCapiService = $facebookCapiService;
         // 👇 সমস্যা ১: আপনার PaymentGateway টেবিলে যদি 'status' কলাম না থাকে, তাহলে এটি 'active' বা 'is_active' হতে পারে। 
         // তবে সাধারণত এটি 'status' থাকে। যদি এখানে এরর দেয়, তবে কলাম নাম চেক করুন।
-        $bkash_gateway = PaymentGateway::where(['status'=> 1, 'type'=>'bkash'])->first();
+        try {
+            $bkash_gateway = PaymentGateway::where(['status'=> 1, 'type'=>'bkash'])->first();
+        } catch (\Throwable $e) {
+            $bkash_gateway = null;
+        }
         
         if($bkash_gateway) {
             $this->base_url  = $bkash_gateway->base_url;
