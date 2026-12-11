@@ -96,6 +96,23 @@ class AppServiceProvider extends ServiceProvider
         } catch (\Exception $e) {}
 
         // ================== [ Global View Share (Cache optimized) ] ==================
+        view()->share([
+            'generalsetting' => null,
+            'demoMode' => filter_var(env('DEMO_MODE', false), FILTER_VALIDATE_BOOLEAN),
+            'seo' => null,
+            'menucategories' => collect(),
+            'contact' => null,
+            'socialicons' => collect(),
+            'pages' => collect(),
+            'pagesright' => collect(),
+            'cmnmenu' => collect(),
+            'brands' => collect(),
+            'pixels' => collect(),
+            'gtm_code' => collect(),
+            'tiktok_pixels' => collect(),
+            'trackingUser' => null,
+        ]);
+
         try {
             $generalsetting = Cache::remember('general_setting', 1800, function () {
                 return GeneralSetting::where('status', 1)->first();
