@@ -694,10 +694,12 @@ class FrontendController extends Controller
         $vendors = Vendor::where('status', 1)
             ->where('verification_status', 'approved')
             ->select('id', 'shop_name', 'slug', 'logo', 'banner', 'status', 'verification_status')
-            ->withCount(['products' => function($query) {
+            ->whereHas('products', function ($query) {
+                $query->where('status', 1)->where('approval_status', 'approved');
+            })
+            ->withCount(['products' => function ($query) {
                 $query->where('status', 1)->where('approval_status', 'approved');
             }])
-            ->having('products_count', '>', 0) // Only show vendors with at least one approved product
             ->orderBy('id', 'DESC');
 
         // Search functionality

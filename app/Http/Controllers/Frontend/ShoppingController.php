@@ -270,11 +270,24 @@ class ShoppingController extends Controller
         return redirect()->back();
     }
 
+    // 🟢 Safely look up a cart item without throwing InvalidRowIDException on missing/empty rowId
+    private function findCartItem(?string $rowId)
+    {
+        if (empty($rowId)) {
+            return null;
+        }
+        try {
+            return Cart::instance('shopping')->get($rowId);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
     // 🟢 Update cart (color/size change)
     public function cart_update(Request $request)
     {
         $rowId    = $request->id;
-        $cartItem = Cart::instance('shopping')->get($rowId);
+        $cartItem = $this->findCartItem($rowId);
 
         if ($cartItem) {
             Cart::instance('shopping')->update($rowId, [
@@ -305,7 +318,9 @@ class ShoppingController extends Controller
     // 🟢 Remove from cart
     public function cart_remove(Request $request)
     {
-        Cart::instance('shopping')->update($request->id, 0);
+        if ($this->findCartItem($request->id)) {
+            Cart::instance('shopping')->update($request->id, 0);
+        }
 
         if ($request->ajax() && ($request->wantsJson() || $request->has('json') || $request->header('Accept') === 'application/json')) {
             $count = Cart::instance('shopping')->count();
@@ -324,7 +339,7 @@ class ShoppingController extends Controller
     // 🟢 Increment quantity
     public function cart_increment(Request $request)
     {
-        $item = Cart::instance('shopping')->get($request->id);
+        $item = $this->findCartItem($request->id);
         if (!$item) {
             if ($request->ajax() && ($request->wantsJson() || $request->has('json') || $request->header('Accept') === 'application/json')) {
                 return response()->json(['success' => false, 'message' => 'Item not found'], 404);
@@ -355,7 +370,7 @@ class ShoppingController extends Controller
     // 🟢 Decrement quantity
     public function cart_decrement(Request $request)
     {
-        $item = Cart::instance('shopping')->get($request->id);
+        $item = $this->findCartItem($request->id);
         if (!$item) {
             if ($request->ajax() && ($request->wantsJson() || $request->has('json') || $request->header('Accept') === 'application/json')) {
                 return response()->json(['success' => false, 'message' => 'Item not found'], 404);
