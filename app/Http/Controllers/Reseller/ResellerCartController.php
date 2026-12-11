@@ -109,10 +109,11 @@ class ResellerCartController extends Controller
 
         // Add to cart with reseller_price
         Cart::instance('shopping')->add([
-            'id'   => $product->id,
-            'name' => $product->name,
-            'qty'  => $qty,
-            'price'=> $resellerPrice, // Use reseller_price
+            'id'     => $product->id,
+            'name'   => $product->name,
+            'qty'    => $qty,
+            'price'  => $resellerPrice, // Use reseller_price
+            'weight' => (float) ($product->weight ?? 0),
             'options' => [
                 'slug'           => $product->slug,
                 'image'          => $productImage,
@@ -224,10 +225,11 @@ class ResellerCartController extends Controller
             ?? 'public/uploads/default.webp';
 
         Cart::instance('shopping')->add([
-            'id'   => $product->id,
-            'name' => $product->name,
-            'qty'  => $qty,
-            'price'=> $resellerPrice,
+            'id'     => $product->id,
+            'name'   => $product->name,
+            'qty'    => $qty,
+            'price'  => $resellerPrice,
+            'weight' => (float) ($product->weight ?? 0),
             'options' => [
                 'slug'           => $product->slug,
                 'image'          => $productImage,

@@ -133,10 +133,11 @@ class ShoppingController extends Controller
             ->value('image') ?? 'public/uploads/default.webp';
 
         $cartinfo = Cart::instance('shopping')->add([
-            'id'   => $productInfo->id,
-            'name' => $productInfo->name,
-            'qty'  => $qty,
-            'price'=> (float) ($productInfo->new_price ?? $productInfo->old_price ?? 1),
+            'id'     => $productInfo->id,
+            'name'   => $productInfo->name,
+            'qty'    => $qty,
+            'price'  => (float) ($productInfo->new_price ?? $productInfo->old_price ?? 1),
+            'weight' => (float) ($productInfo->weight ?? 0),
             'options' => [
                 'image'          => $productImage,
                 'old_price'      => (float) ($productInfo->old_price ?? 0),
@@ -235,10 +236,11 @@ class ShoppingController extends Controller
 
         // ✅ Add to cart
         Cart::instance('shopping')->add([
-            'id'   => $product->id,
-            'name' => $product->name,
-            'qty'  => $qty,
-            'price'=> $price,
+            'id'     => $product->id,
+            'name'   => $product->name,
+            'qty'    => $qty,
+            'price'  => $price,
+            'weight' => (float) ($product->weight ?? 0),
             'options' => [
                 'slug'           => $product->slug,
                 'image'          => $image,
@@ -523,10 +525,11 @@ class ShoppingController extends Controller
         }
 
         Cart::instance('shopping')->add([
-            'id'    => $product->id,
-            'name'  => $product->name,
-            'qty'   => $qty,
-            'price' => $finalPrice,
+            'id'     => $product->id,
+            'name'   => $product->name,
+            'qty'    => $qty,
+            'price'  => $finalPrice,
+            'weight' => (float) ($product->weight ?? 0),
             'options' => [
                 'slug'             => $product->slug,
                 'image'            => optional($product->image)->image ?? 'public/uploads/default.webp',

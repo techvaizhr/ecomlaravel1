@@ -2992,6 +2992,7 @@ PROMPT;
             'name'    => $product->name,
             'qty'     => $qty,
             'price'   => $product->new_price,
+            'weight'  => 0,
             'options' => [
                 'slug'            => $product->slug,
                 'image'           => (isset($product->image) && isset($product->image->image)) ? $product->image->image : null,
@@ -3297,6 +3298,7 @@ PROMPT;
                 'name'    => $ordetails->product_name,
                 'qty'     => $ordetails->qty,
                 'price'   => $ordetails->sale_price,
+                'weight'  => 0,
                 'options' => [
                     'image'             => (isset($ordetails->image) && isset($ordetails->image->image) ? $ordetails->image->image : 'public/no-image.png'),
                     'purchase_price'    => $ordetails->purchase_price,

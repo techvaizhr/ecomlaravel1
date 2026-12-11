@@ -408,10 +408,11 @@ class FrontendController extends Controller
             ]);
         } else {
             Cart::instance('shopping')->add([
-                'id'    => $product->id,
-                'name'  => $product->name,
-                'qty'   => $requestedQty,
-                'price' => $finalPrice,
+                'id'     => $product->id,
+                'name'   => $product->name,
+                'qty'    => $requestedQty,
+                'price'  => $finalPrice,
+                'weight' => (float) ($product->weight ?? 0),
                 'options' => [
                     'color_id'         => $colorId,
                     'size_id'          => $sizeId,
