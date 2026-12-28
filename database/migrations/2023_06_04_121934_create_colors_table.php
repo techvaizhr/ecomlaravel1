@@ -14,7 +14,7 @@ return new class extends Migration
     public function up()
     {
         Schema::create('colors', function (Blueprint $table) {
-            $table->increments('id');
+            $table->id();
             $table->string('colorName')->nullable();
             $table->string('color')->nullable();
             $table->string('status')->nullable();

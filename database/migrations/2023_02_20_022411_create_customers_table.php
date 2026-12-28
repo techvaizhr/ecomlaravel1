@@ -14,7 +14,7 @@ return new class extends Migration
     public function up()
     {
         Schema::create('customers', function (Blueprint $table) {
-            $table->increments('id');
+            $table->id();
             $table->string('name')->length('155');
             $table->string('slug')->length('155');
             $table->string('phone')->length('55');

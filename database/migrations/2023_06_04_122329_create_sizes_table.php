@@ -14,7 +14,7 @@ return new class extends Migration
     public function up()
     {
         Schema::create('sizes', function (Blueprint $table) {
-            $table->increments('id');
+            $table->id();
             $table->string('sizeName')->nullable();
             $table->string('status')->nullable();
             $table->timestamps();

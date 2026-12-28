@@ -14,7 +14,7 @@ return new class extends Migration
     public function up()
     {
         Schema::create('orders', function (Blueprint $table) {
-            $table->increments('id');
+            $table->id();
             $table->string('invoice_id')->length('55');
             $table->integer('amount');
             $table->integer('discount');
