@@ -13,8 +13,8 @@ return new class extends Migration
     {
         Schema::create('refunds', function (Blueprint $table) {
             $table->id();
-            $table->unsignedInteger('order_id');
-            $table->unsignedInteger('customer_id');
+            $table->unsignedBigInteger('order_id');
+            $table->unsignedBigInteger('customer_id');
             $table->string('refund_id')->unique(); // Unique refund ID like REF-12345
             $table->decimal('amount', 14, 2); // Refund amount
             $table->decimal('shipping_charge', 14, 2)->default(0); // Shipping charge to refund

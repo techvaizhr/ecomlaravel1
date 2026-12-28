@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug')->unique();
             $table->text('description')->nullable();
-            $table->unsignedInteger('category_id');
+            $table->unsignedBigInteger('category_id');
             $table->unsignedInteger('subcategory_id')->nullable();
             $table->unsignedInteger('childcategory_id')->nullable();
             $table->unsignedInteger('brand_id')->nullable();
