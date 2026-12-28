@@ -10,9 +10,9 @@ return new class extends Migration
     {
         Schema::table('orders', function (Blueprint $table) {
             // Traffic source: facebook | google | tiktok | whatsapp | direct | other
-            $table->string('traffic_source', 50)->nullable()->default('direct')->after('note');
+            $table->string('traffic_source', 50)->nullable()->default('direct');
             // Optional: store the full referrer URL for deeper analysis
-            $table->string('traffic_referrer', 500)->nullable()->after('traffic_source');
+            $table->string('traffic_referrer', 500)->nullable();
         });
     }
 
