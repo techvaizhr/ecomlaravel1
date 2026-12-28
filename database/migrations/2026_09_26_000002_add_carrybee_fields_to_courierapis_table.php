@@ -22,7 +22,7 @@ return new class extends Migration
                     $table->string('webhook_secret', 255)->nullable()->after('webhook_url')->comment('Webhook secret / token header');
                 }
                 if (!Schema::hasColumn('courierapis', 'default_store_id')) {
-                    $table->string('default_store_id', 100)->nullable()->after('status')->comment('Default pickup store id');
+                    $table->string('default_store_id', 100)->nullable()->comment('Default pickup store id');
                 }
             });
         }
