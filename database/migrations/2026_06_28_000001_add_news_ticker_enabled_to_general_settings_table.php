@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::table('general_settings', function (Blueprint $table) {
             if (! Schema::hasColumn('general_settings', 'news_ticker_enabled')) {
-                $table->boolean('news_ticker_enabled')->default(true)->after('top_headline');
+                $table->boolean('news_ticker_enabled')->default(true);
             }
         });
 
